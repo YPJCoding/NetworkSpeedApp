@@ -1,7 +1,7 @@
 import Foundation
 
-enum TrafficFormatter {
-    static func speed(_ bytesPerSecond: Double) -> String {
+package enum TrafficFormatter {
+    package static func speed(_ bytesPerSecond: Double) -> String {
         let value = max(0, bytesPerSecond)
         guard value >= 10 * 1024 else { return "0 KB/s" }
 

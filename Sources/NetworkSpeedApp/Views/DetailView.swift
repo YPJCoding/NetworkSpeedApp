@@ -26,13 +26,17 @@ struct DetailView: View {
         }
 
         Toggle("登录时启动", isOn: Binding(
-            get: { loginItemManager.isEnabled },
+            get: { loginItemManager.isRegistered },
             set: { loginItemManager.setEnabled($0) }
         ))
 
+        if loginItemManager.requiresApproval {
+            Text("登录时启动需要在系统设置中批准")
+            Button("打开登录项设置", action: loginItemManager.openLoginItemSettings)
+        }
+
         if let error = loginItemManager.errorMessage {
-            Button(error) {}
-                .disabled(true)
+            Text(error)
         }
 
         Divider()

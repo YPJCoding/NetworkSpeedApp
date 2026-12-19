@@ -15,8 +15,8 @@ if [[ ! -f "$ROOT_DIR/App/Resources/AppIcon.icns" ]]; then
     "$ROOT_DIR/scripts/make-icon.sh"
 fi
 
-swift build -c release --arch arm64 --scratch-path "$ARM_BUILD"
-swift build -c release --arch x86_64 --scratch-path "$INTEL_BUILD"
+swift build -c release --product NetworkSpeedApp --arch arm64 --scratch-path "$ARM_BUILD"
+swift build -c release --product NetworkSpeedApp --arch x86_64 --scratch-path "$INTEL_BUILD"
 ARM_BIN="$(swift build -c release --arch arm64 --scratch-path "$ARM_BUILD" --show-bin-path)/NetworkSpeedApp"
 INTEL_BIN="$(swift build -c release --arch x86_64 --scratch-path "$INTEL_BUILD" --show-bin-path)/NetworkSpeedApp"
 
@@ -26,7 +26,13 @@ lipo -create "$ARM_BIN" "$INTEL_BIN" -output "$MACOS_DIR/NetworkSpeedApp"
 chmod 755 "$MACOS_DIR/NetworkSpeedApp"
 cp "$ROOT_DIR/App/Info.plist" "$CONTENTS_DIR/Info.plist"
 cp "$ROOT_DIR/App/Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+cp "$ROOT_DIR/LICENSE" "$RESOURCES_DIR/LICENSE"
 printf 'APPL????' > "$CONTENTS_DIR/PkgInfo"
 
-codesign --force --deep --sign "${APP_IDENTITY:--}" "$APP_DIR"
+SIGN_IDENTITY="${APP_IDENTITY:--}"
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    codesign --force --sign "-" "$APP_DIR"
+else
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP_DIR"
+fi
 echo "$APP_DIR"

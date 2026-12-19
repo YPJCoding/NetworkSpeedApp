@@ -1,10 +1,12 @@
 import AppKit
 import Combine
 import Foundation
+import NetworkSpeedCore
+import os
 
 @MainActor
 final class NetworkSpeedModel: ObservableObject {
-    @Published private(set) var speed = NetworkSpeed.zero
+    @Published private var displayText = (upload: TrafficFormatter.speed(0), download: TrafficFormatter.speed(0))
 
     @Published var refreshInterval: Double {
         didSet {
@@ -15,17 +17,19 @@ final class NetworkSpeedModel: ObservableObject {
         }
     }
 
-
     let loginItemManager = LoginItemManager()
     static let allowedIntervals: [Double] = [0.5, 1, 2, 5]
+
+    private static let logger = Logger(subsystem: "io.github.ypjcoding.networkspeed", category: "sampling")
 
     private let trafficMonitor = NetworkTrafficMonitor()
     private var monitorTask: Task<Void, Never>?
     private var pathObserver: NetworkPathObserver?
-    private var wakeObserver: NSObjectProtocol?
+    private var sleepWakeObserver: AnyCancellable?
     private var previousSnapshot: NetworkTrafficSnapshot?
     private var previousInstant: ContinuousClock.Instant?
     private var lastPathAvailability: Bool?
+    private var consecutiveFailures = 0
     private var speedSmoother = NetworkSpeedSmoother()
     private let clock = ContinuousClock()
 
@@ -36,8 +40,13 @@ final class NetworkSpeedModel: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "displayMode")
     }
 
-    var uploadText: String { TrafficFormatter.speed(speed.uploadBytesPerSecond) }
-    var downloadText: String { TrafficFormatter.speed(speed.downloadBytesPerSecond) }
+    deinit {
+        monitorTask?.cancel()
+        pathObserver?.stop()
+    }
+
+    var uploadText: String { displayText.upload }
+    var downloadText: String { displayText.download }
 
     func start() {
         guard monitorTask == nil else { return }
@@ -49,13 +58,11 @@ final class NetworkSpeedModel: ObservableObject {
             self.lastPathAvailability = isAvailable
         }
         pathObserver?.start()
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.resetBaseline() }
-        }
+        let notifications = NSWorkspace.shared.notificationCenter
+        sleepWakeObserver = notifications.publisher(for: NSWorkspace.willSleepNotification)
+            .merge(with: notifications.publisher(for: NSWorkspace.didWakeNotification))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.resetBaseline() }
         restartMonitoring()
     }
 
@@ -65,21 +72,24 @@ final class NetworkSpeedModel: ObservableObject {
         pathObserver?.stop()
         pathObserver = nil
         lastPathAvailability = nil
-        if let wakeObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
-            self.wakeObserver = nil
-        }
+        sleepWakeObserver?.cancel()
+        sleepWakeObserver = nil
+        consecutiveFailures = 0
+        resetBaseline()
     }
-
 
     private func restartMonitoring() {
         monitorTask?.cancel()
         monitorTask = Task { [weak self] in
-            guard let self else { return }
             while !Task.isCancelled {
-                sample()
+                let interval: Double
                 do {
-                    try await Task.sleep(for: .seconds(refreshInterval))
+                    guard let self else { return }
+                    sample()
+                    interval = refreshInterval
+                }
+                do {
+                    try await Task.sleep(for: .seconds(interval))
                 } catch {
                     break
                 }
@@ -99,28 +109,54 @@ final class NetworkSpeedModel: ObservableObject {
                 elapsed: elapsed,
                 maximumExpectedInterval: maximumExpectedInterval
             )
-            if elapsed > maximumExpectedInterval {
-                speedSmoother.reset()
-                speed = .zero
-            } else {
-                speed = speedSmoother.append(
-                    calculation.hasValidSample ? calculation.speed : .zero,
+            if calculation.hasValidSample {
+                consecutiveFailures = 0
+                let smoothedSpeed = speedSmoother.append(
+                    calculation.speed,
                     duration: elapsed,
-                    window: 3
+                    window: NetworkSpeedSmoother.window(for: refreshInterval)
                 )
+                publishSpeed(smoothedSpeed)
+            } else if elapsed > maximumExpectedInterval {
+                consecutiveFailures = 0
+                speedSmoother.reset()
+                publishSpeed(.zero)
+            } else if elapsed > 0 {
+                let smoothedSpeed = speedSmoother.append(
+                    .zero,
+                    duration: elapsed,
+                    window: NetworkSpeedSmoother.window(for: refreshInterval)
+                )
+                publishSpeed(smoothedSpeed)
             }
             previousSnapshot = snapshot
             previousInstant = now
         } catch {
-            resetBaseline()
+            previousSnapshot = nil
+            previousInstant = nil
+            consecutiveFailures += 1
+            Self.logger.error("采样失败（连续 \(self.consecutiveFailures) 次）：\(error.localizedDescription, privacy: .public)")
+            if consecutiveFailures >= 3 {
+                speedSmoother.reset()
+                publishSpeed(.zero)
+            }
         }
+    }
+
+    private func publishSpeed(_ speed: NetworkSpeed) {
+        let text = (
+            upload: TrafficFormatter.speed(speed.uploadBytesPerSecond),
+            download: TrafficFormatter.speed(speed.downloadBytesPerSecond)
+        )
+        guard text != displayText else { return }
+        displayText = text
     }
 
     private func resetBaseline() {
         previousSnapshot = nil
         previousInstant = nil
         speedSmoother.reset()
-        speed = .zero
+        publishSpeed(.zero)
     }
 
     private static func seconds(_ duration: Duration) -> Double {

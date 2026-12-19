@@ -1,7 +1,7 @@
 import Foundation
 
-enum NetworkSpeedCalculator {
-    static func calculate(
+package enum NetworkSpeedCalculator {
+    package static func calculate(
         previous: NetworkTrafficSnapshot?,
         current: NetworkTrafficSnapshot,
         elapsed: TimeInterval,
@@ -60,7 +60,12 @@ enum NetworkSpeedCalculator {
     )
 }
 
-struct NetworkSpeedSmoother {
+package struct NetworkSpeedSmoother {
+    package init() {}
+
+    package static func window(for refreshInterval: TimeInterval) -> TimeInterval {
+        max(3, refreshInterval * 2)
+    }
     private struct Sample {
         var duration: TimeInterval
         let speed: NetworkSpeed
@@ -69,7 +74,7 @@ struct NetworkSpeedSmoother {
     private var samples: [Sample] = []
     private var totalDuration: TimeInterval = 0
 
-    mutating func append(_ speed: NetworkSpeed, duration: TimeInterval, window: TimeInterval) -> NetworkSpeed {
+    package mutating func append(_ speed: NetworkSpeed, duration: TimeInterval, window: TimeInterval) -> NetworkSpeed {
         guard duration > 0, window > 0 else { return average() }
         samples.append(Sample(duration: duration, speed: speed))
         totalDuration += duration
@@ -86,7 +91,7 @@ struct NetworkSpeedSmoother {
         return average()
     }
 
-    mutating func reset() {
+    package mutating func reset() {
         samples.removeAll(keepingCapacity: true)
         totalDuration = 0
     }

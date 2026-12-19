@@ -10,20 +10,20 @@ struct InterfaceTraffic: Sendable, Equatable {
     var isPhysical: Bool { NetworkInterfacePolicy.isPhysical(name) }
 }
 
-struct NetworkTrafficSnapshot: Sendable, Equatable {
+package struct NetworkTrafficSnapshot: Sendable, Equatable {
     let interfaces: [String: InterfaceTraffic]
 }
 
-struct NetworkSpeed: Sendable, Equatable {
-    var downloadBytesPerSecond: Double
-    var uploadBytesPerSecond: Double
+package struct NetworkSpeed: Sendable, Equatable {
+    package var downloadBytesPerSecond: Double
+    package var uploadBytesPerSecond: Double
 
-    static let zero = NetworkSpeed(downloadBytesPerSecond: 0, uploadBytesPerSecond: 0)
+    package static let zero = NetworkSpeed(downloadBytesPerSecond: 0, uploadBytesPerSecond: 0)
 }
 
-struct TrafficCalculation: Sendable, Equatable {
-    let speed: NetworkSpeed
+package struct TrafficCalculation: Sendable, Equatable {
+    package let speed: NetworkSpeed
     let receivedDelta: UInt64
     let sentDelta: UInt64
-    let hasValidSample: Bool
+    package let hasValidSample: Bool
 }

@@ -23,13 +23,15 @@
 
 ## 构建
 
-只需 Apple Command Line Tools，无需 Xcode 工程：
+使用支持 Swift 6.2 或更新版本的 Apple Command Line Tools 即可构建，无需 Xcode 工程。
 
 ```sh
 make test
 make build
 make verify
 ```
+
+`make test` 运行 `swift test`。`make verify` 构建应用、运行测试并检查签名和架构。
 
 应用生成在：
 
@@ -50,5 +52,7 @@ make release  # 生成 ZIP 和 DMG
 公开分发时请通过 `APP_IDENTITY` 提供 Developer ID 签名身份，并按 Apple 要求完成公证；默认构建使用 ad-hoc 签名，适合本地运行。
 
 ## 开源说明
+
+项目采用 MIT 许可证，见 [LICENSE](LICENSE)。
 
 项目实现为独立代码。架构调研参考了 NetSpeedMonitor、Stats、NetBar 和 Netfluss；未复制 GPL 项目代码。

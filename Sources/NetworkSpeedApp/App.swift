@@ -3,7 +3,8 @@ import SwiftUI
 @main
 @MainActor
 struct NetworkSpeedApplication: App {
-    @State private var model = NetworkSpeedModel()
+    private var modelState = State(wrappedValue: NetworkSpeedModel())
+    private var model: NetworkSpeedModel { modelState.wrappedValue }
 
     var body: some Scene {
         MenuBarExtra {
